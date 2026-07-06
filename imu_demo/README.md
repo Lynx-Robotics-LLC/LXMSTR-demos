@@ -1,49 +1,102 @@
-# imu_demo
+# imu_demo — custom device with no built-in profile
 
-Minimal example of a **brand-new device class** -- one that fits none of the built-in typed contracts
-(it is not a drive, an I/O module, or an encoder). It binds a user-defined profile
-(`demo::ImuProfile`, a direct subclass of `ecdev::IDeviceProfile`) to an EtherCAT IMU, brings it to
-`OPERATIONAL`, prints a few acceleration/angular-rate samples, and shuts down.
+Shows how to support any EtherCAT device that has no built-in lxmaster profile and uses a custom PDO mapping — an IMU is used as the example, but the same pattern applies to any device: custom sensors, proprietary controllers, or anything else that does not fit the standard drive / I/O / encoder contracts.
 
-It demonstrates the generic-device path end to end:
+The approach is to implement `IDeviceProfile` directly, resolve your PDO objects by CoE index once at PreOP, and snapshot them each cycle into lock-free atomics. The device is then accessed through the generic `GenericDevice` handle instead of `Axis` or `IoModule`.
 
-- **Implement `IDeviceProfile` directly.** `ImuProfile` resolves its mapped TxPDO objects in
-  `configurePreOp`, snapshots them each cycle in `readInputs` into lock-free atomics, and exposes its
-  own getters. It does **not** implement `asMotion()`/`asIo()`/`asEncoder()`, so there is no typed
-  facade for it.
-- **Static factory.** `ImuProfile::make` maps `ProfileSelectionInput` to a profile instance; `main()`
-  passes it to `makeIdentityProfileFactory`.
-- **Register for one run.** `main.cpp` pushes a factory onto `NetworkConfig::extra_profile_factories`,
-  so no static registration or whole-archive linking is needed.
-- **Reach it through `devices()`.** The application iterates `net.devices()` (every profile-carrying
-  slave) and finds the IMU from `GenericDevice::deviceProfile()` without RTTI -- this is an RT system,
-  so it guards on the unique `profileName()` and `static_cast`s once at setup (no `dynamic_cast`). It
-  calls `configure()` to opt the device into `OPERATIONAL`, then reads samples through the profile.
+---
 
-## Requirements
+### 1. Define the profile class
 
-This demo uses `EcNetwork::devices()`, `lxmaster::GenericDevice`, and `DeviceFacade::deviceProfile()`,
-which are part of the LXMASTER profile-extension API. You need an **installed LXMASTER package that
-includes those** (rebuild + `cmake --install` from the LXMASTER source tree if your installed package
-predates them).
+```cpp
+class ImuProfile : public ecdev::IDeviceProfile {
+public:
+  const char* profileName() const override { return "vendor:imu"; }
 
-## Build
+  std::string configurePreOp(ecdev::ISlaveServices& svc, ecdev::ProcessImage& image) override {
+    accel_ref_[0] = image.resolve(0x6000, 0x01);  // accel X
+    accel_ref_[1] = image.resolve(0x6000, 0x02);  // accel Y
+    accel_ref_[2] = image.resolve(0x6000, 0x03);  // accel Z
+    gyro_ref_[0]  = image.resolve(0x6010, 0x01);  // gyro X
+    gyro_ref_[1]  = image.resolve(0x6010, 0x02);  // gyro Y
+    gyro_ref_[2]  = image.resolve(0x6010, 0x03);  // gyro Z
+    return {};
+  }
 
-```bash
-cmake -B build
-cmake --build build -j
+  void readInputs(const ecdev::ProcessImage& image, bool wkc_valid, bool) override {
+    if (!wkc_valid) return;
+    for (int i = 0; i < 3; ++i) {
+      std::int16_t v = 0;
+      if (image.readI16(accel_ref_[i], &v)) accel_[i].store(v, std::memory_order_release);
+      if (image.readI16(gyro_ref_[i],  &v))  gyro_[i].store(v, std::memory_order_release);
+    }
+  }
+  ...
+};
 ```
 
-If LXMASTER is installed to a non-default prefix, point CMake at it with
-`-DCMAKE_PREFIX_PATH=/your/prefix`.
+`configurePreOp` is called once before cyclic data flows. `image.resolve()` converts a CoE object index + subindex into a fast handle (`PdoEntryRef`) that avoids repeated map lookups at runtime.
 
-## Run
+`readInputs` is called every EtherCAT cycle by the real-time thread. It reads the six mapped words directly from the process image and stores them into lock-free atomics so the application thread can read them safely without blocking the RT thread.
 
-1. Generate an ENI for your bus (`lxmaster eni gen -h`) and set the path in `kEniPath` in
-   [`main.cpp`](main.cpp). Adjust `kImuVendorId`/`kImuProductCode` and the resolved CoE object indices
-   to match your IMU's ESI.
-2. Ensure `LXMASTER_RT_IFACE` is set (via `lxmaster host setup`).
-3. Run on the RT host (e.g. `lxmaster run imu_demo`, or the binary directly with the appropriate
-   privileges).
+---
 
-Expected output is one line reporting the bound IMU profile, five sample lines, then `Done.`
+### 2. Register the profile & prepare
+
+```cpp
+cfg.extra_profile_factories.push_back(
+    ecdev::makeIdentityProfileFactory(
+        ecdev::DeviceIdentityMatch{kImuVendorId, kImuProductCode},
+        demo::ImuProfile::make, "vendor:imu"));
+
+lxmaster::EcNetwork net(cfg);
+net.prepare();
+```
+
+The profile is bound to the IMU's vendor ID and product code. When `prepare()` scans the ENI, any slave with a matching identity gets `ImuProfile` assigned to it. The device is then reachable through `net.devices()` rather than `net.axes()` or `net.ioModules()` because it has no typed facade.
+
+---
+
+### 3. Find the IMU device
+
+```cpp
+lxmaster::GenericDevice* imu_dev = nullptr;
+demo::ImuProfile*        imu     = nullptr;
+for (lxmaster::GenericDevice* d : net.devices()) {
+    ecdev::IDeviceProfile* p = d->deviceProfile();
+    if (p && std::strcmp(p->profileName(), "vendor:imu") == 0) {
+        imu_dev = d;
+        imu     = static_cast<demo::ImuProfile*>(p);
+        break;
+    }
+}
+imu_dev->configure();
+```
+
+`net.devices()` iterates every profile-carrying slave. The IMU is identified by its unique profile name and cast once to the concrete type — no RTTI or `dynamic_cast` needed. Calling `configure()` on the `GenericDevice` opts it into the OPERATIONAL bring-up.
+
+---
+
+### 4. Start & sample
+
+```cpp
+net.start();
+
+for (int i = 0; i < 5; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    std::cout << "accel=[" << imu->accel(0) << ", " << imu->accel(1) << ", " << imu->accel(2)
+              << "] gyro=[" << imu->gyro(0)  << ", " << imu->gyro(1)  << ", " << imu->gyro(2) << "]\n";
+}
+```
+
+Once the bus is running, `imu->accel()` and `imu->gyro()` read from the atomics that the RT thread updates each cycle. The application thread never touches the process image directly.
+
+---
+
+### 5. Stop
+
+```cpp
+net.stop();
+```
+
+`net.stop()` gracefully shuts down the cyclic thread and transitions all slaves back to INIT.

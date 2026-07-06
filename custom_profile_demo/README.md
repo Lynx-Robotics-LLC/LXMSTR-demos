@@ -1,48 +1,82 @@
-# custom_profile_demo
+# custom_profile_demo — extending a built-in drive profile
 
-Minimal example of a **custom device profile**. It binds a user-defined profile
-(`demo::A6ExtendedProfile`, a subclass of `ecdev::CiA402DriveProfile`) to a StepperOnline A6 servo,
-brings the bus up, prints the drive's current actual position once, and shuts down.
+Shows how to subclass the built-in `CiA402DriveProfile` to add vendor-specific behaviour while keeping the standard `Axis` motion interface intact.
 
-It demonstrates the whole custom-profile lifecycle without any motion:
+---
 
-- **Extend, don't reimplement.** `A6ExtendedProfile` subclasses the built-in `CiA402DriveProfile`
-  (which is not `final`) and overrides only what it needs, chaining to the base. Because the subclass
-  inherits `asMotion()`, the `Axis` facade keeps working unchanged. To expose an extra vendor PDO
-  variable you override `readInputs` (and optionally `resolveTopology`) and snapshot your object into
-  your own atomics -- see the commented template in [`main.cpp`](main.cpp).
-- **Static factory.** `A6ExtendedProfile::make` maps `ProfileSelectionInput` to a profile instance;
-  `main()` passes it to `makeIdentityProfileFactory` (same role as `ecdev::makeCiA402DriveProfile`).
-- **Register for one run.** `main.cpp` pushes a factory onto `NetworkConfig::extra_profile_factories`,
-  which is considered ahead of the built-in device classes, so no static registration or
-  whole-archive linking is needed.
-- **Reach it from the app.** The application recovers the custom type from `Axis::deviceProfile()`
-  without RTTI -- this is an RT system, so it guards on the unique `profileName()` and `static_cast`s
-  once at setup (no `dynamic_cast`), then uses its extra API.
+### 1. Define the custom profile class
 
-## Requirements
+```cpp
+class A6ExtendedProfile : public ecdev::CiA402DriveProfile {
+public:
+  using CiA402DriveProfile::CiA402DriveProfile;
 
-This demo uses `CiA402DriveProfile` subclassing and `DeviceFacade::deviceProfile()`, which are part
-of the LXMASTER profile-extension API. You need an **installed LXMASTER package that includes those**
-(rebuild + `cmake --install` from the LXMASTER source tree if your installed package predates them).
+  const char* profileName() const override { return "a6-custom"; }
 
-## Build
-
-```bash
-cmake -B build
-cmake --build build -j
+  static std::unique_ptr<ecdev::IDeviceProfile> make(const ecdev::ProfileSelectionInput& in) {
+    ecdev::CiA402DriveProfile::Config cfg;
+    cfg.op_mode = in.op_mode;
+    cfg.auto_fault_reset_and_recover = in.auto_fault_reset_and_recover;
+    cfg.startup_fault_autoreset = in.startup_fault_autoreset;
+    return std::make_unique<A6ExtendedProfile>(cfg);
+  }
+};
 ```
 
-If LXMASTER is installed to a non-default prefix, point CMake at it with
-`-DCMAKE_PREFIX_PATH=/your/prefix`.
+Inheriting `CiA402DriveProfile` means all standard CiA402 motion behaviour (state machine, fault recovery, PDO handling) is inherited for free. Only `profileName()` is overridden here — it returns a unique string used to identify this profile at runtime. The static `make()` factory is the hook that the profile registry calls to instantiate the class.
 
-## Run
+To expose extra vendor PDOs, override `readInputs()` and call the base class first, then read your additional objects from the process image.
 
-1. Generate an ENI for your bus (`lxmaster eni gen -h`) and set the path in `kEniPath` in
-   [`main.cpp`](main.cpp) (or edit it to read from argv).
-2. Ensure `LXMASTER_RT_IFACE` is set (via `lxmaster host setup`).
-3. Run on the RT host (e.g. `lxmaster run custom_profile_demo`, or the binary directly with the
-   appropriate privileges).
+---
 
-Expected output is one line reporting the bound custom profile and one line with the axis actual
-position, then `Done.`
+### 2. Register the profile & prepare
+
+```cpp
+cfg.extra_profile_factories.push_back(
+    ecdev::makeIdentityProfileFactory(
+        ecdev::DeviceIdentityMatch{kA6VendorId, kA6ProductCode},
+        demo::A6ExtendedProfile::make, "cia402:a6-custom"));
+
+lxmaster::EcNetwork net(cfg);
+net.prepare();
+```
+
+`makeIdentityProfileFactory` ties the custom class to a specific vendor ID and product code. When `prepare()` scans the ENI, any slave matching those IDs gets `A6ExtendedProfile` instead of the default `CiA402DriveProfile`. No static registration or linker tricks are needed.
+
+---
+
+### 3. Configure axis
+
+```cpp
+lxmaster::Axis* drive = net.axes().front();
+drive->setDriveMode(lxmaster::DriveOpMode::Csp);
+drive->configure();
+```
+
+The axis is accessed through the standard `Axis` facade — nothing about the motion API changes because of the custom profile. `configure()` walks the drive to OPERATIONAL.
+
+---
+
+### 4. Start & access the custom profile
+
+```cpp
+net.start();
+
+ecdev::IDeviceProfile* prof = drive->deviceProfile();
+if (prof && std::strcmp(prof->profileName(), "a6-custom") == 0) {
+    auto* mine = static_cast<demo::A6ExtendedProfile*>(prof);
+    std::cout << "Custom profile active: " << mine->profileName() << "\n";
+}
+```
+
+`drive->deviceProfile()` returns the underlying profile object. The concrete type is recovered by checking the unique profile name and casting once — no RTTI or `dynamic_cast` needed. Any extra state or methods added to `A6ExtendedProfile` are accessible through `mine`.
+
+---
+
+### 5. Stop
+
+```cpp
+net.stop();
+```
+
+`net.stop()` gracefully shuts down the cyclic thread and transitions all slaves back to INIT.

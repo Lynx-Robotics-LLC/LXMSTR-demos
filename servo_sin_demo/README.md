@@ -1,57 +1,71 @@
-# servo_sin_demo — ENI-driven generic sine motion
+# servo_sin_demo — CSP sine motion
 
-A sinusoidal CSP profile with DC-sync tuning. Bring-up is **fully generic**: slave identity,
-PDO layout, and vendor PreOP SDOs all come from an **ENI** file — there is no vendor C++.
+Moves a servo in a sinusoidal position profile using Cyclic Synchronous Position (CSP) mode.
 
-```
-+----------------+      +-----------------+      +-----------------------------+
-|  eni_gen tool  | ---> |  network.eni.xml| ---> |  servo_sin_demo             |
-| (scan + ESI)   |      |  (ETG.2100 ENI) |      |  (validate + sine motion)   |
-+----------------+      +-----------------+      +-----------------------------+
-```
+---
 
-## End-to-end flow
+### 1. Config & prepare
 
-### 1. Generate an ENI
+```cpp
+lxmaster::NetworkConfig cfg = lxmaster::NetworkConfig::defaults();
+cfg.eni.eni_path = "/home/user/myenifolder/myenifile.xml";
 
-See `tools/eni_gen/README.md`. Example for a drive on a stock kernel (loose DC sync):
-
-```
-sudo lxmaster eni gen \
-  --esi-dir path/to/esi \
-  --cycle-ns 1000000 \
-  --set-sdo 0x2013:6:u16=2 \
-  --set-sdo 0x2013:7:u16=6000 \
-  --out network.eni.xml
+lxmaster::EcNetwork net(cfg);
+net.prepare();
 ```
 
-The EtherCAT interface is taken from the `LXMASTER_RT_IFACE` env (set by `lxmaster host setup` and
-forwarded by `lxmaster eni`).
+`NetworkConfig::defaults()` reads the EtherCAT interface name from the environment (set by `lxmaster host setup`). The ENI file describes the bus topology, PDO layout, and cycle time — `prepare()` parses it and brings all slaves to PreOP.
 
-### 2. Run the sine demo
+---
 
+### 2. Configure axes
+
+```cpp
+for (lxmaster::Axis* ax : net.axes()) {
+    ax->setDriveMode(lxmaster::DriveOpMode::Csp);
+    ax->configure();
+}
+lxmaster::Axis* drive = net.axes().front();
 ```
-sudo lxmaster run --pty servo_sin_demo
+
+`net.axes()` returns every servo drive found in the ENI. Each axis is told to use CSP mode and then `configure()` is called to walk it up to OPERATIONAL. The first drive is held for commanding.
+
+---
+
+### 3. Start & latch home position
+
+```cpp
+net.start();
+std::this_thread::sleep_for(std::chrono::milliseconds(50));
+
+const int32_t home   = drive->actualPosition();
+const auto    period = std::chrono::nanoseconds(net.cycleTimeNs());
 ```
 
-The demo takes no command-line arguments. The ENI path (`network.eni.xml` by default) and the
-sine profile (`kAmplitudeCounts`, `kFrequencyHz`, `kCycles`) are hardcoded as `constexpr`
-constants at the top of `main.cpp` — edit them or place the ENI at the hardcoded path before
-running.
+`net.start()` launches the real-time EtherCAT cyclic thread. A short sleep lets the first few cycles complete so `actualPosition()` returns a valid encoder reading. The cycle period comes from the ENI and is used to pace the command loop.
 
-The EtherCAT interface comes from the `LXMASTER_RT_IFACE` env (set by `lxmaster host setup`, forwarded
-into the RT slice by `lxmaster run`).
+---
 
-Cyclic period and sync mode are taken solely from the ENI. The period is set when you generate
-the ENI (`eni_gen --cycle-ns`, as above). The DC tuning knobs (PI divisors, busy-wait, warmup,
-OP-entry gate, cooldown) come from the host config (`LXMASTER_*` env in
-`/etc/profile.d/lxmaster-config.sh`, with built-in fallbacks); see `scripts/rt/README.md`.
+### 4. Motion loop
 
-## Build
-
-Requires `LXMASTER_BUILD_APPS=ON` (default), plus `libxml2-dev`.
-
+```cpp
+while (net.isRunning() && !g_interrupted) {
+    const double t = std::chrono::duration<double>(now - start).count();
+    drive->moveTo(home + static_cast<int32_t>(
+        0.5 * kAmplitudeCounts * (std::cos(kTwoPi * kFrequencyHz * t) - 1.0)));
+    std::this_thread::sleep_for(period);
+}
 ```
-cmake -S . -B build -DLXMASTER_BUILD_APPS=ON
-cmake --build build -j
+
+Each iteration computes the cosine-based position setpoint and sends it to the drive with `moveTo()`. The cosine starts at 1, so at `t=0` the setpoint equals `home` — no step on entry. The loop runs until the deadline, Ctrl-C, or a bus fault.
+
+---
+
+### 5. Stop
+
+```cpp
+drive->moveTo(home);
+net.stop();
 ```
+
+The drive is returned to the home position before `net.stop()` tears down the cyclic thread and transitions all slaves back to INIT.
