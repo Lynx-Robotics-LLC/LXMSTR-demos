@@ -1,5 +1,7 @@
 # servo_sin_torque_demo — CST sine motion
 
+> Source: [servo_sin_torque_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_torque_demo/main.cpp)
+
 Drives a servo with a sinusoidal torque profile using Cyclic Synchronous Torque (CST) mode.
 
 > **Warning:** In torque mode there is no position or velocity loop — the drive applies torque directly. An unloaded shaft will accelerate freely. Ensure the axis is safe to spin before running.

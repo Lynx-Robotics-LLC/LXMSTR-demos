@@ -1,5 +1,7 @@
 # servo_sin_vel_demo — CSV sine motion
 
+> Source: [servo_sin_vel_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_vel_demo/main.cpp)
+
 Moves a servo through a sinusoidal velocity profile using Cyclic Synchronous Velocity (CSV) mode.
 
 ---

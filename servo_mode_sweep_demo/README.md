@@ -1,5 +1,7 @@
 # servo_mode_sweep_demo — live CSP / CSV / CST mode switch
 
+> Source: [servo_mode_sweep_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_mode_sweep_demo/main.cpp)
+
 Sweeps a single drive through all three cyclic CiA402 operating modes — position, velocity, and torque — back-to-back without leaving OPERATIONAL.
 
 This example shows how to switch a drive from one control mode to another mid-execution. `setDriveMode()` updates the modes-of-operation PDO (0x6060) live — no bus restart or re-homing is required. The zeroing and settle steps shown before each switch are not an API requirement; they are a safety practice to avoid a large command discontinuity (e.g. a high position error or a sudden torque spike) that could trip a drive fault at the moment the new mode takes over.

@@ -1,5 +1,7 @@
 # imu_demo — custom device with no built-in profile
 
+> Source: [imu_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/imu_demo/main.cpp)
+
 Shows how to support any EtherCAT device that has no built-in lxmaster profile and uses a custom PDO mapping — an IMU is used as the example, but the same pattern applies to any device: custom sensors, proprietary controllers, or anything else that does not fit the standard drive / I/O / encoder contracts.
 
 The approach is to implement `IDeviceProfile` directly, resolve your PDO objects by CoE index once at PreOP, and snapshot them each cycle into lock-free atomics. The device is then accessed through the generic `GenericDevice` handle instead of `Axis` or `IoModule`.

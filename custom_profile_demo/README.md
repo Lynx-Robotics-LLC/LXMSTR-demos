@@ -1,5 +1,7 @@
 # custom_profile_demo — extending a built-in drive profile
 
+> Source: [custom_profile_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/custom_profile_demo/main.cpp)
+
 Shows how to subclass the built-in `CiA402DriveProfile` to add vendor-specific behaviour while keeping the standard `Axis` motion interface intact.
 
 ---

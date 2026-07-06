@@ -1,5 +1,7 @@
 # sine_shift_demo — servo sine + digital output bit walk
 
+> Source: [sine_shift_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/sine_shift_demo/main.cpp)
+
 Runs a CSP sine on a servo drive and a 16-bit digital output bit walk on an I/O module simultaneously on the same EtherCAT bus.
 
 ---

@@ -1,5 +1,7 @@
 # servo_sin_demo — CSP sine motion
 
+> Source: [servo_sin_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_demo/main.cpp)
+
 Moves a servo in a sinusoidal position profile using Cyclic Synchronous Position (CSP) mode.
 
 ---

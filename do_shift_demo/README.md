@@ -1,5 +1,7 @@
 # do_shift_demo — digital output bit walk
 
+> Source: [do_shift_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/do_shift_demo/main.cpp)
+
 Walks a single active bit across 16 digital outputs on a CiA401 I/O module, one bit per second.
 
 ---
