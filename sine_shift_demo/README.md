@@ -1,4 +1,4 @@
-# sine_shift_demo — servo sine + digital output bit walk
+# Sine Shift Demo — servo sine + digital output bit walk
 
 > Source: [sine_shift_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/sine_shift_demo/main.cpp)
 

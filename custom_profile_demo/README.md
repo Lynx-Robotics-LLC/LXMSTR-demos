@@ -1,4 +1,4 @@
-# custom_profile_demo — extending a built-in drive profile
+# Custom Profile Demo — extending a built-in drive profile
 
 > Source: [custom_profile_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/custom_profile_demo/main.cpp)
 

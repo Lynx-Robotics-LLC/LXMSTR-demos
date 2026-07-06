@@ -1,4 +1,4 @@
-# servo_sin_demo — CSP sine motion
+# Servo Sine Demo — CSP sine motion
 
 > Source: [servo_sin_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_demo/main.cpp)
 

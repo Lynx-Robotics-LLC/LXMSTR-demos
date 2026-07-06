@@ -1,4 +1,4 @@
-# servo_mode_sweep_demo — live CSP / CSV / CST mode switch
+# Servo Mode Sweep Demo — live CSP / CSV / CST mode switch
 
 > Source: [servo_mode_sweep_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_mode_sweep_demo/main.cpp)
 

@@ -1,4 +1,4 @@
-# servo_sin_torque_demo — CST sine motion
+# Servo Sine Torque Demo — CST sine motion
 
 > Source: [servo_sin_torque_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_torque_demo/main.cpp)
 

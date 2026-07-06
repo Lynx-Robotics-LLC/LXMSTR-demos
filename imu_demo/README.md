@@ -1,4 +1,4 @@
-# imu_demo — custom device with no built-in profile
+# IMU Demo — custom device with no built-in profile
 
 > Source: [imu_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/imu_demo/main.cpp)
 

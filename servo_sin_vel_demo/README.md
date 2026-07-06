@@ -1,4 +1,4 @@
-# servo_sin_vel_demo — CSV sine motion
+# Servo Sine Velocity Demo — CSV sine motion
 
 > Source: [servo_sin_vel_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/servo_sin_vel_demo/main.cpp)
 

@@ -1,4 +1,4 @@
-# do_shift_demo — digital output bit walk
+# DO Shift Demo — digital output bit walk
 
 > Source: [do_shift_demo/main.cpp](https://github.com/Lynx-Technologies-LLC/lxmaster-demos/blob/main/do_shift_demo/main.cpp)
 
