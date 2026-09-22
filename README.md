@@ -12,6 +12,7 @@ Demos in this repo:
 | `custom_profile_demo`    | Binds a custom profile (a CiA402DriveProfile subclass) to an A6 servo, prints its actual position, and exits. |
 | `imu_demo`               | Binds a brand-new device class (a direct IDeviceProfile for an IMU) reached via `devices()`, prints a few accel/gyro samples, and exits. |
 | `do_shift_demo`          | 16-bit digital-output left-shift walk on the first CiA401 I/O module. |
+| `state_walk_demo`        | Walks one device (or every device, via a CLI index arg) through INIT → PRE_OP → SAFE_OP → PRE_OP → INIT with 2 s pauses, using the lower-level `ecmaster::EcMaster` API. |
 | `servo_sin_demo`         | Cyclic Synchronous Position (CSP) sine profile on every axis.        |
 | `servo_sin_vel_demo`     | Cyclic Synchronous Velocity (CSV) sine profile on every axis.        |
 | `servo_sin_torque_demo`  | Cyclic Synchronous Torque (CST) sine profile on every axis.          |
@@ -48,12 +49,14 @@ Binaries are written to `build/bin/`.
 
 ## Running
 
-The demos need a real-time-tuned host and an EtherCAT interface. They take no
+The demos need a real-time-tuned host and an EtherCAT interface. Most take no
 command-line arguments: the ENI path and every other knob are hardcoded as
 `constexpr` constants at the top of each `main.cpp`. The default ENI path is
 `network.eni.xml` (relative to the working directory) — edit the `kEniPath`
-constant or place the ENI there before running. With LXMASTER installed, run them
-on the isolated RT core via the CLI:
+constant or place the ENI there before running. The exception is
+`state_walk_demo`, which is not ENI-driven and instead takes a single
+command-line argument (device index — see its own README). With LXMASTER
+installed, run them on the isolated RT core via the CLI:
 
 ```bash
 sudo lxmaster host setup                 # one-time host setup; sets LXMASTER_RT_IFACE
