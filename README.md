@@ -18,6 +18,7 @@ Demos in this repo:
 | `servo_sin_torque_demo`  | Cyclic Synchronous Torque (CST) sine profile on every axis.          |
 | `servo_mode_sweep_demo`  | Sweeps a single axis through CSP / CSV / CST operating modes.        |
 | `sine_shift_demo`        | CSP sine on a servo while walking one active bit across a DO module. |
+| `motor_enable_check_demo` | Enables a single axis and reports every available signal (statusword, fault code, a small verification move) to tell whether it powered up and the shaft is actually free to move. |
 
 Each demo consumes the library through the single umbrella header and namespace:
 
